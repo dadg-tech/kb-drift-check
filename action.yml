@@ -1,0 +1,114 @@
+name: kb-drift-check
+description: Flag local-kb notes that changed files may have made stale
+author: Gleb / TaWerKa111
+branding:
+  icon: alert-triangle
+  color: yellow
+
+inputs:
+  vault:
+    description: Path to the local-kb vault. Defaults to KB_VAULT_DIR from the workflow environment.
+    required: false
+    default: ''
+  base:
+    description: Base git ref. Defaults to the PR base SHA, the push "before" SHA, or the latest commit.
+    required: false
+    default: ''
+  head:
+    description: Head git ref. Defaults to HEAD and is only used when a base ref is available.
+    required: false
+    default: ''
+  files:
+    description: Comma-separated explicit changed files. Skips git diff.
+    required: false
+    default: ''
+  staged:
+    description: Check staged changes instead of a commit range.
+    required: false
+    default: 'false'
+  strict:
+    description: Fail the step when drift is detected.
+    required: false
+    default: 'false'
+  format:
+    description: 'Output format: github, text, or json.'
+    required: false
+    default: github
+  repo:
+    description: Repository directory to inspect.
+    required: false
+    default: '.'
+  project:
+    description: Override the project slug used to match the repository.
+    required: false
+    default: ''
+  node-version:
+    description: Node.js version used to run the CLI.
+    required: false
+    default: '20'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Check local-kb drift
+      shell: bash
+      env:
+        KB_DRIFT_VAULT: ${{ inputs.vault }}
+        KB_DRIFT_BASE: ${{ inputs.base }}
+        KB_DRIFT_HEAD: ${{ inputs.head }}
+        KB_DRIFT_FILES: ${{ inputs.files }}
+        KB_DRIFT_STAGED: ${{ inputs.staged }}
+        KB_DRIFT_STRICT: ${{ inputs.strict }}
+        KB_DRIFT_FORMAT: ${{ inputs.format }}
+        KB_DRIFT_REPO: ${{ inputs.repo }}
+        KB_DRIFT_PROJECT: ${{ inputs.project }}
+        KB_DRIFT_EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: |
+        set -euo pipefail
+        args=()
+
+        if [ -n "$KB_DRIFT_FILES" ]; then
+          args+=(--files "$KB_DRIFT_FILES")
+        elif [ "$KB_DRIFT_STAGED" = "true" ]; then
+          args+=(--staged)
+        else
+          base="$KB_DRIFT_BASE"
+          if [ -z "$base" ]; then
+            base="$KB_DRIFT_EVENT_BASE"
+            # A new branch push reports an all-zero "before" SHA.
+            case "$base" in
+              *[!0]*) ;;
+              *) base="" ;;
+            esac
+          fi
+          if [ -n "$base" ]; then
+            args+=(--base "$base")
+            if [ -n "$KB_DRIFT_HEAD" ]; then
+              args+=(--head "$KB_DRIFT_HEAD")
+            fi
+          fi
+        fi
+
+        if [ -n "$KB_DRIFT_VAULT" ]; then args+=(--vault "$KB_DRIFT_VAULT"); fi
+        if [ -n "$KB_DRIFT_PROJECT" ]; then args+=(--project "$KB_DRIFT_PROJECT"); fi
+        args+=(--repo "$KB_DRIFT_REPO" --format "$KB_DRIFT_FORMAT")
+        if [ "$KB_DRIFT_STRICT" = "true" ]; then args+=(--strict); fi
+
+        if [ "$KB_DRIFT_FORMAT" = "github" ]; then
+          node "$GITHUB_ACTION_PATH/bin/kb-drift-check.mjs" "${args[@]}"
+        else
+          # Text/JSON output may include untrusted file names. Stop workflow
+          # command processing while it is printed so names cannot inject
+          # `::error::` / `::warning::` commands, then always resume.
+          token="$(node -e "process.stdout.write(require('node:crypto').randomBytes(16).toString('hex'))")"
+          echo "::stop-commands::$token"
+          rc=0
+          node "$GITHUB_ACTION_PATH/bin/kb-drift-check.mjs" "${args[@]}" || rc=$?
+          echo "::$token::"
+          exit "$rc"
+        fi

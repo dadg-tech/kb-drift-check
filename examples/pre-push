@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# kb-drift-check pre-push hook.
+# Warning-only by default: drift is printed but the push proceeds.
+# Set KB_DRIFT_STRICT=1 to block the push when drift is detected.
+#
+# Install:
+#   npm link   # or export KB_DRIFT_CHECK_BIN=/abs/path/to/kb-drift-check/bin/kb-drift-check.mjs
+#   cp examples/pre-push .git/hooks/pre-push
+#   chmod +x .git/hooks/pre-push
+#   export KB_VAULT_DIR="$HOME/kb-vault"   # or edit VAULT below
+
+set -u
+
+VAULT="${KB_VAULT_DIR:-$HOME/kb-vault}"
+REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+ZERO="0000000000000000000000000000000000000000"
+EMPTY_TREE="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+if [ -n "${KB_DRIFT_CHECK_BIN:-}" ]; then
+  BIN="$KB_DRIFT_CHECK_BIN"
+elif command -v kb-drift-check >/dev/null 2>&1; then
+  BIN="$(command -v kb-drift-check)"
+else
+  echo "kb-drift-check: executable not found; skipping pre-push check." >&2
+  echo "Install it (npm link) or set KB_DRIFT_CHECK_BIN." >&2
+  exit 0
+fi
+
+run_check() {
+  case "$BIN" in
+    *.mjs | *.js) node "$BIN" "$@" ;;
+    *) "$BIN" "$@" ;;
+  esac
+}
+
+status=0
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha || [ -n "${local_sha:-}" ]; do
+  [ -z "${local_sha:-}" ] && continue
+  # Pushing a deletion has no local commit to inspect.
+  [ "$local_sha" = "$ZERO" ] && continue
+
+  if [ "$remote_sha" = "$ZERO" ]; then
+    # New branch: compare with the default branch when it is available locally.
+    base=""
+    for default_ref in origin/main origin/master; do
+      if git -C "$REPO" rev-parse --verify --quiet "$default_ref" >/dev/null 2>&1; then
+        base="$(git -C "$REPO" merge-base "$default_ref" "$local_sha" 2>/dev/null || true)"
+        [ -n "$base" ] && break
+      fi
+    done
+    if [ -n "$base" ]; then
+      args=(--base "$base" --head "$local_sha")
+    else
+      # No default branch ref: collect files from every commit that is not on
+      # any remote, not just the last commit, so earlier branch commits count.
+      commits="$(git -C "$REPO" rev-list "$local_sha" --not --remotes 2>/dev/null || true)"
+      [ -z "$commits" ] && commits="$local_sha"
+      files=""
+      for commit in $commits; do
+        changed="$(git -C "$REPO" diff-tree --no-commit-id --name-only -r --root -m "$commit" 2>/dev/null || true)"
+        [ -n "$changed" ] && files="${files}${changed}"$'\n'
+      done
+      files="$(printf '%s' "$files" | awk 'NF && !seen[$0]++')"
+      if [ -n "$files" ]; then
+        args=(--files "$files")
+      else
+        args=(--base "$EMPTY_TREE" --head "$local_sha")
+      fi
+    fi
+  else
+    if git -C "$REPO" merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      args=(--base "$remote_sha" --head "$local_sha")
+    else
+      # Force-push: inspect both sides of the rewrite so dropped changes from
+      # the old remote tip are checked as well as new local changes.
+      files="$(git -C "$REPO" diff --name-only --no-renames "$remote_sha" "$local_sha" 2>/dev/null || true)"
+      if [ -n "$files" ]; then
+        args=(--files "$files")
+      else
+        args=(--base "$remote_sha" --head "$local_sha")
+      fi
+    fi
+  fi
+
+  args=(--vault "$VAULT" --repo "$REPO" "${args[@]}")
+  [ "${KB_DRIFT_STRICT:-0}" = "1" ] && args+=(--strict)
+
+  run_check "${args[@]}" || {
+    rc=$?
+    if [ "$rc" -gt "$status" ]; then status="$rc"; fi
+  }
+done
+
+exit "$status"

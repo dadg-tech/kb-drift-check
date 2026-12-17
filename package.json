@@ -1,0 +1,41 @@
+{
+  "name": "kb-drift-check",
+  "version": "0.1.0",
+  "description": "Zero-dependency git hook and GitHub Action CLI that flags local-kb notes affected by changed files.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Gleb / TaWerKa111",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TaWerKa111/kb-drift-check.git"
+  },
+  "homepage": "https://github.com/TaWerKa111/kb-drift-check#readme",
+  "bugs": {
+    "url": "https://github.com/TaWerKa111/kb-drift-check/issues"
+  },
+  "keywords": [
+    "local-kb",
+    "knowledge-base",
+    "drift",
+    "git-hooks",
+    "github-actions",
+    "cli"
+  ],
+  "bin": {
+    "kb-drift-check": "./bin/kb-drift-check.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "action.yml",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
