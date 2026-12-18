@@ -1,6 +1,6 @@
 # kb-drift-check
 
-Zero-dependency git hook and GitHub Action CLI that checks whether changed files may have made [`local-kb`](https://github.com/TaWerKa111/local-kb) notes stale.
+Zero-dependency git hook and GitHub Action CLI that checks whether changed files may have made [`local-kb`](https://github.com/dadg-tech/local-kb) notes stale.
 
 It reads a `local-kb` vault, inspects a commit range, the git index, or an explicit file list, and reports affected `kb://...` notes.
 
@@ -158,7 +158,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: TaWerKa111/kb-drift-check@v0.1.0
+      - uses: dadg-tech/kb-drift-check@v0.1.0
         with:
           vault: ${{ github.workspace }}/kb-vault
           # base: origin/main        # defaults to PR base SHA / push before SHA / latest commit
