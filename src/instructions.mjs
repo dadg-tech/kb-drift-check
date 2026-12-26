@@ -1,3 +1,4 @@
+import {evaluatePolicy} from './policy.mjs';
 import { inspectNpm, packageIndex } from './npm.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,6 +22,21 @@ function snapshot(root, revision, project) {
     const tab = item.indexOf('\t');
     const [mode, , oid] = item.slice(0, tab).split(' ');
     entries.set(item.slice(tab + 1), { mode, oid });
+  }
+  const ignoreFiles = new Map();
+  function ignoredDirectory(target) {
+    const parts=target.split('/');
+    for(let i=0;i<parts.length;i++) {
+      const file=[...parts.slice(0,i),'.gitignore'].join('/');
+      const entry=entries.get(file);
+      if(!entry?.mode.startsWith('100')) continue;
+      if(!ignoreFiles.has(file)) ignoreFiles.set(file,git(root,'cat-file','blob',entry.oid).split(/\r?\n/));
+      const rules=ignoreFiles.get(file);
+      if(rules.some(line=>line.startsWith('!'))) continue;
+      const relative=parts.slice(i).join('/')+'/';
+      if(rules.includes('/'+relative) || rules.includes(relative)) return true;
+    }
+    return false;
   }
   let packages;
   const findings = new Map();
@@ -77,7 +93,8 @@ function snapshot(root, revision, project) {
         } else if (target !== ref && entries.has(ref)) {
           add(index + 1, target, 'candidate', 'possible_root_reference');
         } else {
-          add(index + 1, target, 'invalid', 'missing');
+          if (ignoredDirectory(target)) add(index + 1, target, 'candidate', 'ignored_directory');
+          else add(index + 1, target, 'invalid', 'missing');
         }
       }
     }
@@ -110,7 +127,28 @@ export function instructionReport(root, options) {
   for (const [key, finding] of previous) {
     if (!current.has(key) && finding.status === 'invalid') findings.push({ ...finding, change: 'removed' });
   }
-  const blocking = findings.some(f => f.status === 'invalid' && f.change === 'new');
+  let exceptions = [];
+  const file = '.kb-drift-exceptions.json';
+  if (git(root,'ls-tree',base,'--',file).trim()) {
+    const raw = git(root,'show',base + ':' + file);
+    if (raw.length > 65536) throw new Error('Exception file too large');
+    exceptions = JSON.parse(raw);
+    if (!Array.isArray(exceptions)) throw new Error('Expected an exception list');
+  }
+  const today = new Date().toISOString().slice(0,10);
+  const counts = {new:0, existing:0, suppressed:0, unknown:0};
+  for (const f of findings) {
+    if (f.status === 'unknown') counts.unknown++;
+    if (f.status !== 'invalid' || f.change === 'removed') continue;
+    const match = exceptions.find(e => e?.rule === f.rule && e.scope === f.finding_id &&
+      [e.reason,e.owner,e.expires].every(v => typeof v === 'string' && v.trim()) &&
+      /^\d{4}-\d\d-\d\d$/.test(e.expires) && e.expires >= today &&
+      Number.isFinite(Date.parse(e.expires)) && new Date(e.expires).toISOString().startsWith(e.expires));
+    if (match) f.suppressed = true;
+    counts[match ? 'suppressed' : f.change === 'new' ? 'new' : 'existing']++;
+  }
+  const policy = evaluatePolicy(findings,options.policy);
+  const blocking = counts.new > 0;
   return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 2]),
-    status: 'compared', findings: options.newOnly ? findings.filter(f => f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
+    status: 'compared', policy, counts, suppressed: findings.filter(f => f.suppressed), findings: options.newOnly ? findings.filter(f => !f.suppressed && f.change === 'new' && f.status === 'invalid') : findings, exitCode: (options.strict && blocking) || policy.blocked ? 1 : 0 };
 }

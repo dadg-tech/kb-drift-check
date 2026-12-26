@@ -36,6 +36,9 @@ inputs:
     description: Check staged changes instead of a commit range.
     required: false
     default: 'false'
+  policy:
+    description: Trusted JSON instruction policy
+    default: '{}'
   strict:
     description: Fail the step when drift is detected.
     required: false
@@ -77,6 +80,7 @@ runs:
         KB_DRIFT_HEAD: ${{ inputs.head }}
         KB_DRIFT_FILES: ${{ inputs.files }}
         KB_DRIFT_STAGED: ${{ inputs.staged }}
+        KB_DRIFT_POLICY: ${{ inputs.policy }}
         KB_DRIFT_STRICT: ${{ inputs.strict }}
         KB_DRIFT_FORMAT: ${{ inputs.format }}
         KB_DRIFT_REPO: ${{ inputs.repo }}

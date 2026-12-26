@@ -245,3 +245,19 @@ Use a reviewed commit containing instruction mode when deploying this example.
 The report stays on the runner at `steps.drift.outputs.report`. The step summary includes counts only.
 No upload, comments, secrets, npm install or MCP setup are required. Strict mode returns 1 for new violations.
 Missing history or a failed check returns 2.
+
+## Optional policies and contracts
+
+The base revision may contain .kb-drift-exceptions.json, an array of objects with rule, scope
+(the exact finding ID), owner, reason and expires (inclusive UTC date YYYY-MM-DD).
+Suppressed findings remain available under suppressed. Review edits to this file separately.
+
+Use --instructions with --policy '{"mode":"simulate","rules":["npm-script"],"owner":"platform"}'.
+The matching Action input is policy. Enable enforce only after approval. Remove the policy to disable
+it and leave --strict unset. Legacy strict is independent. Keep action inputs under trusted control.
+The publish helper is deliberately disconnected until a trusted host supplies approval, precision
+and an API bound to the repository and PR. It accepts only repo, number, head and count.
+
+Run oasdiff breaking old.json new.json --format json with version 1.11.7 in a trusted offline job.
+Pass its local output to kb-drift-check --oasdiff result.json 1.11.7 orders v1 v2.
+The adapter reads JSON only. A breaking schema does not prove a client failure.

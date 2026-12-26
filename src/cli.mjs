@@ -1,3 +1,4 @@
+import {contracts} from './contracts.mjs';
 import { instructionReport } from './instructions.mjs';
 import { readFileSync } from 'node:fs';
 import { checkDrift } from './check.mjs';
@@ -156,6 +157,9 @@ export function parseArgs(argv) {
         rejectValue(name);
         options.staged = true;
         break;
+      case '--policy':
+        options.policy = JSON.parse(takeValue(name));
+        break;
       case '--strict':
         rejectValue(name);
         options.strict = true;
@@ -209,6 +213,11 @@ function splitFileArgs(values) {
 export async function run(argv) {
   let format = sniffFormat(argv);
   try {
+    if (argv[0] === '--oasdiff') {
+      const result = contracts(...argv.slice(1));
+      process.stdout.write(JSON.stringify(result)+'\n');
+      return result.status === 'unknown' ? 2 : 0;
+    }
     const options = parseArgs(argv);
 
     if (options.help) {
