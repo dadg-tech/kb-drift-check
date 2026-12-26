@@ -20,7 +20,7 @@ try {
   const file = join(mkdtempSync(join(env.RUNNER_TEMP, 'kb-drift-')), 'findings.json');
   writeFileSync(file, JSON.stringify(report) + '\n', { mode: 0o600 });
   appendFileSync(env.GITHUB_OUTPUT, 'report=' + file + '\n');
-  const count = report.findings.filter(f => f.change === 'new' && f.status === 'invalid').length;
+  const count = report.findings.filter(f => !f.suppressed && f.change === 'new' && f.status === 'invalid').length;
   summary(report.exitCode === 2 ? 'Comparison unavailable. Check the base revision.' : 'New violations: ' + count);
   process.exitCode = report.exitCode;
 } catch {

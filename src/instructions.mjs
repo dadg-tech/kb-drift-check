@@ -110,7 +110,27 @@ export function instructionReport(root, options) {
   for (const [key, finding] of previous) {
     if (!current.has(key) && finding.status === 'invalid') findings.push({ ...finding, change: 'removed' });
   }
-  const blocking = findings.some(f => f.status === 'invalid' && f.change === 'new');
+  let exceptions = [];
+  const file = '.kb-drift-exceptions.json';
+  if (git(root,'ls-tree',base,'--',file).trim()) {
+    const raw = git(root,'show',base + ':' + file);
+    if (raw.length > 65536) throw new Error('Exception file too large');
+    exceptions = JSON.parse(raw);
+    if (!Array.isArray(exceptions)) throw new Error('Expected an exception list');
+  }
+  const today = new Date().toISOString().slice(0,10);
+  const counts = {new:0, existing:0, suppressed:0, unknown:0};
+  for (const f of findings) {
+    if (f.status === 'unknown') counts.unknown++;
+    if (f.status !== 'invalid' || f.change === 'removed') continue;
+    const match = exceptions.find(e => e?.rule === f.rule && e.scope === f.finding_id &&
+      [e.reason,e.owner,e.expires].every(v => typeof v === 'string' && v.trim()) &&
+      /^\d{4}-\d\d-\d\d$/.test(e.expires) && e.expires >= today &&
+      Number.isFinite(Date.parse(e.expires)) && new Date(e.expires).toISOString().startsWith(e.expires));
+    if (match) f.suppressed = true;
+    counts[match ? 'suppressed' : f.change === 'new' ? 'new' : 'existing']++;
+  }
+  const blocking = counts.new > 0;
   return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 2]),
-    status: 'compared', findings: options.newOnly ? findings.filter(f => f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
+    status: 'compared', counts, suppressed: findings.filter(f => f.suppressed), findings: options.newOnly ? findings.filter(f => !f.suppressed && f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
 }
