@@ -20,7 +20,7 @@ const HELP_HINT = "Run 'kb-drift-check --help' for usage.";
 export const HELP = `kb-drift-check - flag local-kb notes that changed files may have made stale
 
 Usage:
-  kb-drift-check --instructions [--base <ref> --head <ref>] [--strict]
+  kb-drift-check --instructions [--new-only] [--base <ref> --head <ref>] [--strict]
   kb-drift-check --vault <dir> [selection] [options]
 
 Selection (pick one):
@@ -122,6 +122,10 @@ export function parseArgs(argv) {
     };
 
     switch (name) {
+      case '--new-only':
+        rejectValue(name);
+        options.newOnly = true;
+        break;
       case '--instructions':
         rejectValue(name);
         options.instructions = true;
@@ -219,6 +223,7 @@ export async function run(argv) {
     validateOptions(options);
     format = options.format;
 
+    if (options.newOnly && !options.instructions) throw usageError('--new-only requires --instructions');
     if (options.instructions) {
       if (options.staged || options.filesProvided || options.vault || format === 'github') {
         throw usageError('--instructions requires Git snapshots and emits JSON');

@@ -5,7 +5,17 @@ branding:
   icon: alert-triangle
   color: yellow
 
+outputs:
+  report:
+    description: Local path to the JSON report in instruction mode
+    value: ${{ steps.check.outputs.report }}
 inputs:
+  instructions:
+    description: Check instruction files without a vault
+    default: 'false'
+  new-only:
+    description: Keep only new violations in the instruction report
+    default: 'false'
   vault:
     description: Path to the local-kb vault. Defaults to KB_VAULT_DIR from the workflow environment.
     required: false
@@ -56,8 +66,12 @@ runs:
         node-version: ${{ inputs.node-version }}
 
     - name: Check local-kb drift
+      id: check
       shell: bash
       env:
+        KB_DRIFT_INSTRUCTIONS: ${{ inputs.instructions }}
+        KB_DRIFT_NEW_ONLY: ${{ inputs.new-only }}
+        KB_DRIFT_EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         KB_DRIFT_VAULT: ${{ inputs.vault }}
         KB_DRIFT_BASE: ${{ inputs.base }}
         KB_DRIFT_HEAD: ${{ inputs.head }}
@@ -70,6 +84,9 @@ runs:
         KB_DRIFT_EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       run: |
         set -euo pipefail
+        if [ "${KB_DRIFT_INSTRUCTIONS:-false}" = true ]; then
+          exec node "$GITHUB_ACTION_PATH/src/action.mjs"
+        fi
         args=()
 
         if [ -n "$KB_DRIFT_FILES" ]; then

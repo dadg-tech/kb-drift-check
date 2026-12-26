@@ -19,7 +19,7 @@
         "properties": {
           "finding_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
           "project": {"type": "string"},
-          "rule": {"const": "instruction-path"},
+          "rule": {"enum": ["instruction-path", "npm-script"]},
           "status": {"enum": ["valid", "invalid", "unknown", "candidate"]},
           "change": {"enum": ["new", "unchanged", "resolved", "removed"]},
           "source": {

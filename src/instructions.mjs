@@ -1,3 +1,4 @@
+import { inspectNpm, packageIndex } from './npm.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path/posix';
@@ -21,14 +22,16 @@ function snapshot(root, revision, project) {
     const [mode, , oid] = item.slice(0, tab).split(' ');
     entries.set(item.slice(tab + 1), { mode, oid });
   }
+  let packages;
   const findings = new Map();
   for (const [source, { mode, oid }] of entries) {
     if (!/^(AGENTS|CLAUDE)\.md$/.test(path.basename(source))) continue;
-    const add = (line, target, status, reason) => {
-      const finding_id = id([project, source, 'instruction-path', target]);
+    const add = (line, target, status, reason, script) => {
+      const rule = script === undefined ? 'instruction-path' : 'npm-script';
+      const finding_id = id(script === undefined ? [project, source, rule, target] : [project, source, rule, target, script]);
       if (!findings.has(finding_id)) findings.set(finding_id, {
-        finding_id, project, rule: 'instruction-path', source: { path: source, line },
-        evidence: { path: target, reason }, status,
+        finding_id, claim_id: finding_id, project, rule, source: { path: source, line },
+        evidence: { path: target, reason, script }, status,
       });
     };
     if (mode !== '100644' && mode !== '100755') {
@@ -43,6 +46,15 @@ function snapshot(root, revision, project) {
         if (!fence) fence = marker[1];
         else if (marker[1].startsWith(fence)) fence = null;
         continue;
+      }
+      const commands = fence ? [line.trim().replace(/^\$\s+/, '')]
+        : [...line.matchAll(/`([^`]+)`/g)].map(m => m[1]);
+      if (!fence && !line.includes('`')) commands.push(line.trim().replace(/^[-*]\s+/, ''));
+      for (const command of commands) {
+        if (!/\bnpm\s/.test(command)) continue;
+        packages ??= packageIndex(entries, oid => git(root, 'cat-file', 'blob', oid));
+        const result = inspectNpm(command, source, packages);
+        if (result) add(index + 1, result.path ?? source, result.status, result.reason, result.script);
       }
       if (fence) continue;
       for (const match of line.matchAll(/\[[^\]]*\]\(([^)]+)\)|`([^`]+)`/g)) {
@@ -84,7 +96,7 @@ export function instructionReport(root, options) {
     base = resolve(options.base ?? head + '^');
     previous = snapshot(root, base, project);
   } catch {
-    return { schema: 'finding/v1', project, base, head, run_id: id([project, options.base, head, 1]),
+    return { schema: 'finding/v1', project, base, head, run_id: id([project, options.base, head, 2]),
       status: 'unknown', reason: base ? 'base_unreadable' : 'base_unavailable', findings: [], exitCode: 2 };
   }
   const findings = [];
@@ -98,7 +110,7 @@ export function instructionReport(root, options) {
     if (!current.has(key) && finding.status === 'invalid') findings.push({ ...finding, change: 'removed' });
   }
   const blocking = findings.some(f => f.status === 'invalid' && f.change === 'new');
-  return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 1]),
-    status: 'compared', findings, exitCode: options.strict && blocking ? 1 : 0 };
+  return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 2]),
+    status: 'compared', findings: options.newOnly ? findings.filter(f => f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
 }
 
