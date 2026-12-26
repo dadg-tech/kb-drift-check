@@ -23,6 +23,21 @@ function snapshot(root, revision, project) {
     const [mode, , oid] = item.slice(0, tab).split(' ');
     entries.set(item.slice(tab + 1), { mode, oid });
   }
+  const ignoreFiles = new Map();
+  function ignoredDirectory(target) {
+    const parts=target.split('/');
+    for(let i=0;i<parts.length;i++) {
+      const file=[...parts.slice(0,i),'.gitignore'].join('/');
+      const entry=entries.get(file);
+      if(!entry?.mode.startsWith('100')) continue;
+      if(!ignoreFiles.has(file)) ignoreFiles.set(file,git(root,'cat-file','blob',entry.oid).split(/\r?\n/));
+      const rules=ignoreFiles.get(file);
+      if(rules.some(line=>line.startsWith('!'))) continue;
+      const relative=parts.slice(i).join('/')+'/';
+      if(rules.includes('/'+relative) || rules.includes(relative)) return true;
+    }
+    return false;
+  }
   let packages;
   const findings = new Map();
   for (const [source, { mode, oid }] of entries) {
@@ -78,7 +93,8 @@ function snapshot(root, revision, project) {
         } else if (target !== ref && entries.has(ref)) {
           add(index + 1, target, 'candidate', 'possible_root_reference');
         } else {
-          add(index + 1, target, 'invalid', 'missing');
+          if (ignoredDirectory(target)) add(index + 1, target, 'candidate', 'ignored_directory');
+          else add(index + 1, target, 'invalid', 'missing');
         }
       }
     }
