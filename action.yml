@@ -21,7 +21,7 @@ inputs:
     required: false
     default: ''
   base:
-    description: Base git ref. Defaults to the PR base SHA, the push "before" SHA, or the latest commit.
+    description: Base git ref. Instruction mode uses the PR merge base by default. Pushes use the previous SHA.
     required: false
     default: ''
   head:

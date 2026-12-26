@@ -94,6 +94,7 @@ export function instructionReport(root, options) {
   let previous;
   try {
     base = resolve(options.base ?? head + '^');
+    if (options.mergeBase) base = git(root, 'merge-base', base, head).trim();
     previous = snapshot(root, base, project);
   } catch {
     return { schema: 'finding/v1', project, base, head, run_id: id([project, options.base, head, 2]),
@@ -113,4 +114,3 @@ export function instructionReport(root, options) {
   return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 2]),
     status: 'compared', findings: options.newOnly ? findings.filter(f => f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
 }
-

@@ -12,6 +12,7 @@ test('scope resolution and doctor warnings', () => {
   for (const command of ['npm -w @app/api run test','cd packages/api && npm run test','npm run test --workspace=packages/api']) {
     assert.equal(inspectNpm(command,'AGENTS.md',index).status,'invalid');
   }
+  assert.equal(inspectNpm('npm run --silent','packages/web/AGENTS.md',index).status,'unknown');
   assert.equal(inspectNpm('cd missing && npm run test','AGENTS.md',index).status,'unknown');
   assert.equal(inspectNpm('npm run test -w $NAME','AGENTS.md',index).status,'unknown');
   assert.equal(inspectNpm('npm run test','packages/web/AGENTS.md',index).status,'valid');
@@ -36,11 +37,11 @@ test('run composite shell without secrets or a vault, replay and distinguish fai
   git('commit','-qam','remove script');
   const root = fileURLToPath(new URL('../',import.meta.url));
   const script = readFileSync(root+'action.yml','utf8').split('      run: |\n')[1].replace(/^        /gm,'');
-  const run = (base,strict) => {
+  const run = (base,strict,eventHead) => {
     writeFileSync(dir+'/out','');
     const result = spawnSync('bash',['-c',script],{cwd:dir,encoding:'utf8',env:{
       PATH:process.env.PATH,GITHUB_ACTION_PATH:root,GITHUB_OUTPUT:dir+'/out',GITHUB_STEP_SUMMARY:dir+'/summary',
-      RUNNER_TEMP:dir,KB_DRIFT_INSTRUCTIONS:'true',KB_DRIFT_NEW_ONLY:'true',KB_DRIFT_EVENT_BASE:base,KB_DRIFT_STRICT:strict,
+      RUNNER_TEMP:dir,KB_DRIFT_INSTRUCTIONS:'true',KB_DRIFT_NEW_ONLY:'true',KB_DRIFT_EVENT_HEAD:eventHead,KB_DRIFT_EVENT_BASE:base,KB_DRIFT_STRICT:strict,
     }});
     assert.equal(result.stdout,'');
     const report = JSON.parse(readFileSync(readFileSync(dir+'/out','utf8').trim().slice(7)));
@@ -56,5 +57,14 @@ test('run composite shell without secrets or a vault, replay and distinguish fai
   assert.equal(run('HEAD^','true').exitCode,1);
   assert.equal(run('missing','true').exitCode,2);
   assert.ok(!existsSync(dir+'/api/sentinel'));
+  const fork = git('rev-parse','HEAD^').toString().trim();
+  const pr = git('rev-parse','HEAD').toString().trim();
+  git('checkout','-q','--detach',fork);
+  writeFileSync(dir+'/missing.md','fixed upstream');
+  git('add','missing.md');
+  git('commit','-qm','unrelated upstream fix');
+  const diverged = run('HEAD','true',pr);
+  assert.equal(diverged.base,fork);
+  assert.equal(diverged.findings.length,1);
   assert.match(readFileSync(dir+'/summary','utf8'),/New violations: 1/);
 });

@@ -65,7 +65,7 @@ export function inspectNpm(command, source, index) {
   if (args[0] !== 'run' && args[0] !== 'run-script') return null;
   const script = args[1];
   const unknown = { status: 'unknown', reason: 'ambiguous_npm', script: script ?? '' };
-  if (!dir || !script || !/^[\w.:-]+$/.test(script) || args.length !== 2) return unknown;
+  if (!dir || !script || script.startsWith('-') || !/^[\w.:-]+$/.test(script) || args.length !== 2) return unknown;
   dir = nearest(index, dir);
   if (scope >= 0) {
     if (!workspace || !/^[\w@./-]+$/.test(workspace)) return unknown;

@@ -14,6 +14,7 @@ try {
   assertRef(head, 'head');
   const report = instructionReport(root, {
     project: env.KB_DRIFT_PROJECT, head, base: base || undefined,
+    mergeBase: Boolean(!env.KB_DRIFT_BASE && env.KB_DRIFT_EVENT_HEAD && base),
     newOnly: env.KB_DRIFT_NEW_ONLY === 'true', strict: env.KB_DRIFT_STRICT === 'true',
   });
   const file = join(mkdtempSync(join(env.RUNNER_TEMP, 'kb-drift-')), 'findings.json');
