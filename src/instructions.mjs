@@ -1,3 +1,4 @@
+import {evaluatePolicy} from './policy.mjs';
 import { inspectNpm, packageIndex } from './npm.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -130,7 +131,8 @@ export function instructionReport(root, options) {
     if (match) f.suppressed = true;
     counts[match ? 'suppressed' : f.change === 'new' ? 'new' : 'existing']++;
   }
+  const policy = evaluatePolicy(findings,options.policy);
   const blocking = counts.new > 0;
   return { schema: 'finding/v1', project, base, head, run_id: id([project, base, head, 2]),
-    status: 'compared', counts, suppressed: findings.filter(f => f.suppressed), findings: options.newOnly ? findings.filter(f => !f.suppressed && f.change === 'new' && f.status === 'invalid') : findings, exitCode: options.strict && blocking ? 1 : 0 };
+    status: 'compared', policy, counts, suppressed: findings.filter(f => f.suppressed), findings: options.newOnly ? findings.filter(f => !f.suppressed && f.change === 'new' && f.status === 'invalid') : findings, exitCode: (options.strict && blocking) || policy.blocked ? 1 : 0 };
 }

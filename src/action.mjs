@@ -13,6 +13,7 @@ try {
   if (base) assertRef(base, 'base');
   assertRef(head, 'head');
   const report = instructionReport(root, {
+    policy: JSON.parse(env.KB_DRIFT_POLICY || '{}'),
     project: env.KB_DRIFT_PROJECT, head, base: base || undefined,
     mergeBase: Boolean(!env.KB_DRIFT_BASE && env.KB_DRIFT_EVENT_HEAD && base),
     newOnly: env.KB_DRIFT_NEW_ONLY === 'true', strict: env.KB_DRIFT_STRICT === 'true',

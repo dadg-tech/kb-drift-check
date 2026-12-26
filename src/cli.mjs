@@ -157,6 +157,9 @@ export function parseArgs(argv) {
         rejectValue(name);
         options.staged = true;
         break;
+      case '--policy':
+        options.policy = JSON.parse(takeValue(name));
+        break;
       case '--strict':
         rejectValue(name);
         options.strict = true;
