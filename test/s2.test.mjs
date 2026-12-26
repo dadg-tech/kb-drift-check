@@ -68,3 +68,11 @@ test('run composite shell without secrets or a vault, replay and distinguish fai
   assert.equal(diverged.findings.length,1);
   assert.match(readFileSync(dir+'/summary','utf8'),/New violations: 1/);
 });
+
+test('existing subdirectories use their parent manifest and npm defaults', async ()=>{
+  const {packageIndex}=await import('../src/npm.mjs');
+  const index=packageIndex(new Map([['package.json',{mode:'100644'}],['src',{mode:'040000'}],
+    ['server.js',{mode:'100644'}]]),()=>'{}');
+  assert.equal(inspectNpm('cd src && npm run lint','AGENTS.md',index).status,'invalid');
+  for (const name of ['env','start']) assert.equal(inspectNpm('npm run '+name,'AGENTS.md',index).status,'valid');
+});

@@ -3,7 +3,11 @@ import { matchGlob, validateRule } from './path-v1.mjs';
 
 export function packageIndex(entries, read) {
   const manifests = new Map();
+  manifests.directories = new Set(['.']);
+  manifests.serverFiles = new Set();
   for (const [file, entry] of entries) {
+    if (entry.mode === '040000') manifests.directories.add(file);
+    if (path.basename(file) === 'server.js' && entry.mode.startsWith('100')) manifests.serverFiles.add(path.dirname(file));
     if (path.basename(file) !== 'package.json' || file.split('/').includes('node_modules')) continue;
     let data = null;
     if (entry.mode.startsWith('100')) {
@@ -49,7 +53,7 @@ export function inspectNpm(command, source, index) {
   if (words[0] === 'cd' && words[2] === '&&') {
     dir = path.join(dir, words[1]).replace(/\/$/, '');
     if (dir === '..' || dir.startsWith('../') || !/^[\w./-]+$/.test(words[1]) || words[1].startsWith('/')) dir = null;
-    if (!index.has(dir)) dir = null;
+    if (!index.has(dir) && !index.directories?.has(dir)) dir = null;
     words.splice(0, 3);
   }
   if (words.shift() !== 'npm') return null;
@@ -75,7 +79,8 @@ export function inspectNpm(command, source, index) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return unknown;
   const scripts = manifest.scripts ?? {};
   if (typeof scripts !== 'object' || Array.isArray(scripts)) return unknown;
-  const present = Object.hasOwn(scripts, script) && typeof scripts[script] === 'string';
+  const present = Object.hasOwn(scripts, script) ? typeof scripts[script] === 'string'
+    : script === 'env' || (script === 'start' && index.serverFiles?.has(dir));
   return { script, path: path.join(dir, 'package.json'), status: present ? 'valid' : 'invalid',
     reason: present ? 'script_present' : 'script_missing' };
 }
