@@ -1,3 +1,4 @@
+import { instructionReport } from './instructions.mjs';
 import { readFileSync } from 'node:fs';
 import { checkDrift } from './check.mjs';
 import { CliError } from './errors.mjs';
@@ -19,6 +20,7 @@ const HELP_HINT = "Run 'kb-drift-check --help' for usage.";
 export const HELP = `kb-drift-check - flag local-kb notes that changed files may have made stale
 
 Usage:
+  kb-drift-check --instructions [--new-only] [--base <ref> --head <ref>] [--strict]
   kb-drift-check --vault <dir> [selection] [options]
 
 Selection (pick one):
@@ -120,6 +122,14 @@ export function parseArgs(argv) {
     };
 
     switch (name) {
+      case '--new-only':
+        rejectValue(name);
+        options.newOnly = true;
+        break;
+      case '--instructions':
+        rejectValue(name);
+        options.instructions = true;
+        break;
       case '--vault':
         options.vault = takeValue(name);
         break;
@@ -212,6 +222,18 @@ export async function run(argv) {
 
     validateOptions(options);
     format = options.format;
+
+    if (options.newOnly && !options.instructions) throw usageError('--new-only requires --instructions');
+    if (options.instructions) {
+      if (options.staged || options.filesProvided || options.vault || format === 'github') {
+        throw usageError('--instructions requires Git snapshots and emits JSON');
+      }
+      const repo = getRepoInfo(options.repo ?? process.cwd());
+      if (!repo.root) throw usageError('not a Git repository');
+      const report = instructionReport(repo.root, options);
+      process.stdout.write(JSON.stringify(report) + '\n');
+      return report.exitCode;
+    }
 
     const vaultInput = options.vault !== null ? options.vault : process.env.KB_VAULT_DIR || '';
     if (!vaultInput.trim()) {

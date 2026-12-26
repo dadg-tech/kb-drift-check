@@ -1,4 +1,6 @@
 import { matchGlob, normalizeFilePath } from './glob.mjs';
+import { validateRule } from './path-v1.mjs';
+import { CliError } from './errors.mjs';
 import { selectPatternsForNote } from './vault.mjs';
 
 function noteBelongsToProject(note, repoSlug) {
@@ -45,7 +47,8 @@ function matchBodyRef(file, ref) {
  *    As soon as globs are defined, only those globs (and body references)
  *    apply, so unrelated files in the same repository do not warn.
  */
-export function checkDrift({ notes, changedFiles, repoSlug }) {
+export function checkDrift({ notes, changedFiles, repoSlug, pathRules = process.env.KB_PATH_RULES ?? 'legacy' }) {
+  if (!['legacy', 'v1'].includes(pathRules)) throw new CliError('unsupported_version');
   const files = [];
   const seenFiles = new Set();
   for (const raw of changedFiles) {
@@ -60,6 +63,12 @@ export function checkDrift({ notes, changedFiles, repoSlug }) {
 
   for (const note of notes) {
     const patterns = selectPatternsForNote(note, repoSlug);
+    if (pathRules === 'v1') {
+      for (const pattern of patterns) {
+        const error = validateRule(pattern);
+        if (error) throw new CliError(error + ' in ' + note.uri);
+      }
+    }
     const bodyRefs = note.bodyRefs || [];
     const projectWide = noteBelongsToProject(note, repoSlug);
     const matches = [];

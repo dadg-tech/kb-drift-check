@@ -12,7 +12,7 @@ It reads a `local-kb` vault, inspects a commit range, the git index, or an expli
 ## Quick start
 
 ```bash
-git clone https://github.com/TaWerKa111/kb-drift-check.git
+git clone https://github.com/dadg-tech/kb-drift-check.git
 cd kb-drift-check
 npm link                 # optional: exposes the kb-drift-check command
 
@@ -190,3 +190,58 @@ The suite uses Node's built-in test runner and runs against real temporary git r
 ## License
 
 MIT © 2026 Gleb / TaWerKa111
+
+## Path rules v1
+
+Set `KB_PATH_RULES=v1` to validate watched patterns. Omit the variable to keep legacy behavior.
+The release includes `src/path-v1.mjs` and `src/path-v1.json` with the source checksum and compatibility cases.
+Copy both files together. Run `npm test` to verify the snapshot.
+Patterns support basename matches, directory suffixes, wildcards, classes, and up to 64 brace alternatives.
+Unsupported syntax produces a diagnostic. Repository discovery and literal body references keep their own rules.
+
+## Check instruction paths without a vault
+
+Run `kb-drift-check --instructions --base HEAD^ --head HEAD --project orders --strict`.
+This mode compares two committed trees. It ignores the working directory and reads no vault.
+It checks Markdown links and inline code paths in AGENTS.md and CLAUDE.md at any depth.
+Use repository-relative revision names and an explicit project slug for stable IDs across clones.
+Targets resolve relative to the instruction file. URLs and fenced examples are skipped.
+Dynamic paths and symlinks stay unknown. A possible repository-root match is a candidate.
+The scanner does not execute instructions or parse every Markdown extension.
+
+The [finding/v1 schema](src/finding-v1.schema.json) describes the JSON output.
+Line movement preserves finding IDs. A run ID identifies the project, revisions and analyzer version.
+Only new invalid references trigger exit 1 with `--strict`.
+An unavailable base gives an unknown report and exit 2. The default base is the parent of HEAD.
+
+## Run a read-only instruction check
+
+The scanner reads committed package manifests. It checks literal npm run commands in inline code and fenced examples.
+It resolves a nearby package, an explicit workspace name or path, and a literal cd followed by &&.
+Dynamic commands or ambiguous workspaces cannot confirm a missing script.
+Use `--new-only` with `--instructions` to keep new violations. The doctorScripts adapter accepts agents-doctor JSON 1.0.0.
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  instructions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dadg-tech/kb-drift-check@main
+        id: drift
+        with:
+          project: orders
+          instructions: 'true'
+          new-only: 'true'
+```
+
+Use a reviewed commit containing instruction mode when deploying this example.
+The report stays on the runner at `steps.drift.outputs.report`. The step summary includes counts only.
+No upload, comments, secrets, npm install or MCP setup are required. Strict mode returns 1 for new violations.
+Missing history or a failed check returns 2.
