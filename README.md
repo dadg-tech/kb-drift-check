@@ -190,3 +190,26 @@ The suite uses Node's built-in test runner and runs against real temporary git r
 ## License
 
 MIT © 2026 Gleb / TaWerKa111
+
+## Path rules v1
+
+Set `KB_PATH_RULES=v1` to validate watched patterns. Omit the variable to keep legacy behavior.
+The release includes `src/path-v1.mjs` and `src/path-v1.json` with the source checksum and compatibility cases.
+Copy both files together. Run `npm test` to verify the snapshot.
+Patterns support basename matches, directory suffixes, wildcards, classes, and up to 64 brace alternatives.
+Unsupported syntax produces a diagnostic. Repository discovery and literal body references keep their own rules.
+
+## Check instruction paths without a vault
+
+Run `kb-drift-check --instructions --base HEAD^ --head HEAD --project orders --strict`.
+This mode compares two committed trees. It ignores the working directory and reads no vault.
+It checks Markdown links and inline code paths in AGENTS.md and CLAUDE.md at any depth.
+Use repository-relative revision names and an explicit project slug for stable IDs across clones.
+Targets resolve relative to the instruction file. URLs and fenced examples are skipped.
+Dynamic paths and symlinks stay unknown. A possible repository-root match is a candidate.
+The scanner does not execute instructions or parse every Markdown extension.
+
+The [finding/v1 schema](src/finding-v1.schema.json) describes the JSON output.
+Line movement preserves finding IDs. A run ID identifies the project, revisions and analyzer version.
+Only new invalid references trigger exit 1 with `--strict`.
+An unavailable base gives an unknown report and exit 2. The default base is the parent of HEAD.
